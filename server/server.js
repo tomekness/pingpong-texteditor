@@ -8,8 +8,44 @@ import * as Y from 'yjs'
 const require = createRequire(import.meta.url)
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD
+const DATA_DIR = process.env.DATA_DIR || '/data'
+const DB_PATH = `${DATA_DIR}/pingpong.sqlite`
+const sqlite3 = require('sqlite3')
 
-await mkdir('/data', { recursive: true })
+await mkdir(DATA_DIR, { recursive: true })
+
+// Doc names are the secret part of the document URL — never log them in full.
+const short = (name) => `${String(name).slice(0, 4)}…`
+
+// Deleted content must not be recoverable from the database file. SQLite only
+// marks deleted rows' pages as free; secure_delete makes it overwrite them with
+// zeros. The pragma is per connection, so every connection has to set it.
+class SecureSQLite extends SQLite {
+  async onConfigure() {
+    this.db = new sqlite3.Database(this.configuration.database)
+    this.db.serialize(() => {
+      this.db.run('PRAGMA secure_delete = ON')
+      this.db.run(this.configuration.schema)
+    })
+  }
+}
+
+// Leftovers written before secure_delete was enabled stay in free pages until
+// the file is rebuilt. VACUUM once on startup if there are any.
+async function purgeFreePages() {
+  const db = new sqlite3.Database(DB_PATH)
+  try {
+    const [{ freelist_count: free }] = await dbAll(db, 'PRAGMA freelist_count')
+    if (free > 0) {
+      await dbRun(db, 'PRAGMA secure_delete = ON')
+      await dbRun(db, 'VACUUM')
+      console.log(`[db] vacuumed ${free} free page(s)`)
+    }
+  } finally {
+    db.close()
+  }
+}
+await purgeFreePages()
 
 // ── Hocuspocus WebSocket server ───────────────────────────────────────────────
 
@@ -22,7 +58,7 @@ const server = new Hocuspocus({
   quiet: false,
 
   async onConnect({ documentName }) {
-    console.log(`[connect] doc="${documentName}"`)
+    console.log(`[connect] doc="${short(documentName)}"`)
     // If a client reconnects to a previously-expired doc (e.g. laptop came back online
     // while server already cleaned it up), allow persistence again so CRDT-merged
     // content gets saved to SQLite rather than being lost after 30 s.
@@ -30,12 +66,12 @@ const server = new Hocuspocus({
   },
 
   async onDisconnect({ documentName }) {
-    console.log(`[disconnect] doc="${documentName}"`)
+    console.log(`[disconnect] doc="${short(documentName)}"`)
   },
 
   async onStoreDocument({ documentName }) {
     if (deletedDocs.has(documentName)) {
-      throw new Error(`Document "${documentName}" was deleted — skipping persistence`)
+      throw new Error(`Document "${short(documentName)}" was deleted — skipping persistence`)
     }
   },
 
@@ -45,7 +81,7 @@ const server = new Hocuspocus({
       event.keysChanged.forEach((key) => {
         const ping = pingMap.get(key)
         if (ping?.status === 'pending') {
-          console.log(`[ping] doc="${documentName}" id="${key}" instruction="${ping.instruction}"`)
+          console.log(`[ping] doc="${short(documentName)}" id="${key}"`)
           logPing(documentName, key)
           notifyBridge({ documentName, pingId: key, ping })
         }
@@ -58,7 +94,7 @@ const server = new Hocuspocus({
   },
 
   extensions: [
-    new SQLite({ database: '/data/pingpong.sqlite' }),
+    new SecureSQLite({ database: DB_PATH }),
   ],
 })
 
@@ -80,13 +116,13 @@ console.log(`[server] Hocuspocus running on ws://0.0.0.0:1234`)
 
 // ── HTTP API server (document list / delete) ──────────────────────────────────
 
-const sqlite3 = require('sqlite3')
-
-const DB_PATH = '/data/pingpong.sqlite'
 const API_PORT = parseInt(process.env.API_PORT || '1235')
 
 function openDb() {
-  return new sqlite3.Database(DB_PATH, sqlite3.OPEN_READWRITE)
+  const db = new sqlite3.Database(DB_PATH, sqlite3.OPEN_READWRITE)
+  db.serialize() // run statements in order, so the pragma applies before any query
+  db.run('PRAGMA secure_delete = ON')
+  return db
 }
 
 function dbAll(db, sql, params = []) {
@@ -179,7 +215,7 @@ async function cleanupExpiredDocs() {
       await dbRun(db, 'DELETE FROM document_meta WHERE name = ?', [name])
       server.closeConnections(name)
       setTimeout(() => deletedDocs.delete(name), 30_000)
-      console.log(`[cleanup] deleted expired doc "${name}"`)
+      console.log(`[cleanup] deleted expired doc "${short(name)}"`)
     }
     await dbRun(db, `DELETE FROM ping_log WHERE created_at < datetime('now', '-7 days')`)
   } catch (err) {

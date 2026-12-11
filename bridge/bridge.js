@@ -38,7 +38,7 @@ createServer(async (req, res) => {
 
 // ── Ping Handler ──────────────────────────────────────────────────────────────
 async function handlePing({ documentName, pingId, ping }) {
-  console.log(`[ping] doc="${documentName}" id="${pingId}" → "${ping.instruction}"`)
+  console.log(`[ping] doc="${String(documentName).slice(0, 4)}…" id="${pingId}"`)
 
   const ydoc     = new Y.Doc()
   const provider = new HocuspocusProvider({
@@ -89,7 +89,7 @@ async function handlePing({ documentName, pingId, ping }) {
         ],
       })
     })
-    console.log(`[ping] ✓ done — id="${pingId}" explanation="${(explanation || '').slice(0, 60)}"`)
+    console.log(`[ping] ✓ done — id="${pingId}"`)
   } catch (err) {
     console.error(`[ping] ✗ error — id="${pingId}"`, err.message)
     pingMap.set(pingId, { ...ping, status: 'error', error: err.message })
@@ -281,7 +281,7 @@ function applyRevision(xmlFragment, ping, revision) {
 
   // Single-paragraph: direct search
   if (findAndApply(xmlFragment, target, revision)) {
-    console.log(`[ping] ✎ tracked: "${target.slice(0, 40)}" → "${revision.slice(0, 40)}"`)
+    console.log(`[ping] ✎ tracked: ${target.length} → ${revision.length} chars`)
     return
   }
 
@@ -289,7 +289,7 @@ function applyRevision(xmlFragment, ping, revision) {
   // extended to a paragraph boundary (textBetween adds '\n' as block separator).
   const trimmedTarget = target.replace(/\n+$/, '')
   if (trimmedTarget !== target && findAndApply(xmlFragment, trimmedTarget, revision)) {
-    console.log(`[ping] ✎ tracked (trimmed): "${trimmedTarget.slice(0, 40)}" → "${revision.slice(0, 40)}"`)
+    console.log(`[ping] ✎ tracked (trimmed): ${trimmedTarget.length} → ${revision.length} chars`)
     return
   }
 
@@ -347,7 +347,7 @@ function applyRevision(xmlFragment, ping, revision) {
 
   // Follow-up fallback: previous revision text may still be in the document
   if (ping.revision && findAndApply(xmlFragment, ping.revision, revision)) {
-    console.log(`[ping] ✎ follow-up tracked: "${ping.revision.slice(0, 40)}" → "${revision.slice(0, 40)}"`)
+    console.log(`[ping] ✎ follow-up tracked: ${ping.revision.length} → ${revision.length} chars`)
     return
   }
 
@@ -372,7 +372,7 @@ function applyRevision(xmlFragment, ping, revision) {
     }
   }
 
-  console.warn(`[ping] ⚠ text not found in doc: "${target.slice(0, 60)}"`)
+  console.warn(`[ping] ⚠ text not found in doc (${target.length} chars)`)
 }
 
 // startCounter allows callers to share a global hunk counter across multiple

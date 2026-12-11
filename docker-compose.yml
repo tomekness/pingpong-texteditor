@@ -1,5 +1,12 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
 services:
   nginx:
+    logging: *logging
     image: nginx:alpine
     restart: unless-stopped
     ports:
@@ -11,6 +18,7 @@ services:
       - hocuspocus
 
   hocuspocus:
+    logging: *logging
     build: ./server
     restart: unless-stopped
     volumes:
@@ -20,6 +28,7 @@ services:
       - ADMIN_PASSWORD=${ADMIN_PASSWORD}
 
   bridge:
+    logging: *logging
     build: ./bridge
     restart: unless-stopped
     environment:
@@ -34,6 +43,7 @@ services:
       - hocuspocus
 
   frontend:
+    logging: *logging
     build: ./frontend
     restart: unless-stopped
     environment:
