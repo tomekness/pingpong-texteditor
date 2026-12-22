@@ -59,7 +59,7 @@ Open the app — you land instantly on a fresh document. No account, no login.
 
 **Mobile** — The formatting toolbar collapses less-common options (blockquote, undo/redo) behind a **···** overflow button on narrow screens.
 
-<img src="assets/mobile.png" width="280" alt="Pingpong on a phone, showing tracked changes and the compact toolbar">
+<img src="assets/mobile.png" width="360" alt="Pingpong on a phone, showing tracked changes and the compact toolbar">
 
 ## Stack
 
