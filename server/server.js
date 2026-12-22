@@ -17,6 +17,12 @@ await mkdir(DATA_DIR, { recursive: true })
 // Doc names are the secret part of the document URL — never log them in full.
 const short = (name) => `${String(name).slice(0, 4)}…`
 
+// In-memory documents deleted by a user or by expiry. SecureSQLite skips them, so
+// the save that runs when their connections close does not bring them back. This
+// tracks the instance, not the name: if someone opens the same URL again, that is
+// a new instance and gets saved normally.
+const deletedDocs = new WeakSet()
+
 // Deleted content must not be recoverable from the database file. SQLite only
 // marks deleted rows' pages as free; secure_delete makes it overwrite them with
 // zeros. The pragma is per connection, so every connection has to set it.
@@ -27,6 +33,13 @@ class SecureSQLite extends SQLite {
       this.db.run('PRAGMA secure_delete = ON')
       this.db.run(this.configuration.schema)
     })
+  }
+
+  // Skip quietly instead of throwing: Hocuspocus rethrows errors from this hook
+  // without catching them, which would take down the server for everyone.
+  async onStoreDocument(data) {
+    if (deletedDocs.has(data.document)) return
+    await super.onStoreDocument(data)
   }
 }
 
@@ -49,30 +62,16 @@ await purgeFreePages()
 
 // ── Hocuspocus WebSocket server ───────────────────────────────────────────────
 
-// Tracks documents that have been user-deleted so onStoreDocument can block
-// the SQLite extension from re-persisting them when connections close.
-const deletedDocs = new Set()
-
 const server = new Hocuspocus({
   port: 1234,
   quiet: false,
 
   async onConnect({ documentName }) {
     console.log(`[connect] doc="${short(documentName)}"`)
-    // If a client reconnects to a previously-expired doc (e.g. laptop came back online
-    // while server already cleaned it up), allow persistence again so CRDT-merged
-    // content gets saved to SQLite rather than being lost after 30 s.
-    deletedDocs.delete(documentName)
   },
 
   async onDisconnect({ documentName }) {
     console.log(`[disconnect] doc="${short(documentName)}"`)
-  },
-
-  async onStoreDocument({ documentName }) {
-    if (deletedDocs.has(documentName)) {
-      throw new Error(`Document "${short(documentName)}" was deleted — skipping persistence`)
-    }
   },
 
   async onLoadDocument({ documentName, document }) {
@@ -206,15 +205,14 @@ async function cleanupExpiredDocs() {
       `SELECT name FROM document_meta WHERE updated_at < datetime('now', '-1 hour')`
     )
     for (const { name } of expired) {
-      deletedDocs.add(name)
       const doc = server.documents?.get(name)
       if (doc) {
+        deletedDocs.add(doc)
         try { doc.broadcastStateless(JSON.stringify({ type: 'document-deleted' })) } catch {}
       }
       await dbRun(db, 'DELETE FROM documents WHERE name = ?', [name])
       await dbRun(db, 'DELETE FROM document_meta WHERE name = ?', [name])
       server.closeConnections(name)
-      setTimeout(() => deletedDocs.delete(name), 30_000)
       console.log(`[cleanup] deleted expired doc "${short(name)}"`)
     }
     await dbRun(db, `DELETE FROM ping_log WHERE created_at < datetime('now', '-7 days')`)
@@ -240,12 +238,11 @@ createServer(async (req, res) => {
     const name = decodeURIComponent(match[1])
     const db = openDb()
     try {
-      // Mark deleted FIRST so onStoreDocument blocks re-persistence when connections close
-      deletedDocs.add(name)
-
-      // Notify all connected clients so they redirect before being kicked
+      // Mark deleted FIRST so SecureSQLite blocks re-persistence when connections close,
+      // then notify all connected clients so they redirect before being kicked
       const doc = server.documents?.get(name)
       if (doc) {
+        deletedDocs.add(doc)
         try { doc.broadcastStateless(JSON.stringify({ type: 'document-deleted' })) } catch {}
       }
 
@@ -253,12 +250,11 @@ createServer(async (req, res) => {
       await dbRun(db, 'DELETE FROM document_meta WHERE name = ?', [name])
       server.closeConnections(name)
 
-      setTimeout(() => deletedDocs.delete(name), 30000)
-
       res.writeHead(200)
       res.end(JSON.stringify({ ok: true }))
     } catch (err) {
-      deletedDocs.delete(name)
+      const doc = server.documents?.get(name)
+      if (doc) deletedDocs.delete(doc)
       res.writeHead(500)
       res.end(JSON.stringify({ error: err.message }))
     } finally {

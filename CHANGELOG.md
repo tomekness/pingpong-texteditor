@@ -11,6 +11,7 @@ All notable changes to this project will be documented here.
 
 ### Fixed
 - Deleted documents can no longer be recovered from the SQLite file; user content and full document IDs are no longer written to the service logs
+- Deleting an open document no longer crashes the collaboration server, and its content can no longer be saved again afterwards
 - Ping bubble no longer runs off the screen on phones
 - Bullet lists are no longer deleted when accepting tracked changes
 - Reduced spacing between paragraphs

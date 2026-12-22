@@ -48,6 +48,14 @@ async function handlePing({ documentName, pingId, ping }) {
     token: 'internal',
   })
 
+  // Document deleted while we are connected: leave for good. Reconnecting would
+  // sync our copy back to the server and bring the deleted content back.
+  provider.on('stateless', ({ payload }) => {
+    try {
+      if (JSON.parse(payload).type === 'document-deleted') provider.destroy()
+    } catch {}
+  })
+
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('sync timeout')), 15_000)
     provider.on('synced', () => { clearTimeout(t); resolve() })
