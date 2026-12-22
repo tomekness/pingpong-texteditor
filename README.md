@@ -7,6 +7,8 @@ An instant AI text editor — open it, paste your text, and work on it with AI d
 **Ping:** select text, type an instruction.  
 **Pong:** the revision appears in your editor with tracked changes — accept or reject inline.
 
+![Selecting a paragraph, sending the ping "Cut the filler words" and accepting the revision](assets/ping-pong.gif)
+
 Typical use cases:
 
 - **Draft an email from bullet points** — paste your notes, select them, tell the AI what tone and length you want
@@ -27,9 +29,20 @@ Open the app — you land instantly on a fresh document. No account, no login.
 - Content is automatically removed after **1 hour of inactivity**
 - The delete button (top right) removes it immediately
 
+![Tracked changes with accept and reject buttons on each edit, and the AI's explanation below](assets/tracked-changes.png)
+
 ## Editor features
 
 **Formatting** — Bold, italic, strikethrough, inline code, H1/H2, blockquote, bullet and numbered lists via the floating toolbar (appears on text selection).
+
+**Slash commands** — Type `/` in the ping bubble for ready-made instructions. Use the arrow keys to choose and **Tab** to complete.
+
+| Command | What it does |
+|---------|--------------|
+| `/grammar` | Fixes grammar and spelling errors |
+| `/translate [language]` | Translates the selection, e.g. `/translate German` (default: English) |
+
+**Export** — Download the document as Markdown, plain text, Word (`.docx`) or PDF via the download button in the top bar.
 
 **Word & character count** — Select any text to see a word and character count appear in the bottom-right corner.
 
@@ -46,6 +59,8 @@ Open the app — you land instantly on a fresh document. No account, no login.
 
 **Mobile** — The formatting toolbar collapses less-common options (blockquote, undo/redo) behind a **···** overflow button on narrow screens.
 
+<img src="assets/mobile.png" width="280" alt="Pingpong on a phone, showing tracked changes and the compact toolbar">
+
 ## Stack
 
 | Layer | Technology |
@@ -59,8 +74,8 @@ Open the app — you land instantly on a fresh document. No account, no login.
 ## Setup
 
 ```bash
-git clone https://github.com/tomekness/pingpong
-cd pingpong
+git clone https://github.com/tomekness/pingpong-texteditor
+cd pingpong-texteditor
 
 cp .env.example .env
 # Fill in your values:

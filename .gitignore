@@ -10,6 +10,7 @@ build/
 _planning/
 _testing/
 _dev/
+_media/
 .claude/
 frontend/CLAUDE.md
 frontend/tsconfig.tsbuildinfo

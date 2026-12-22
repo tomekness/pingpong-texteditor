@@ -4,6 +4,18 @@ All notable changes to this project will be documented here.
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Slash commands** — `/grammar` and `/translate [language]` in the ping bubble
+
+### Fixed
+- Deleted documents can no longer be recovered from the SQLite file; user content and full document IDs are no longer written to the service logs
+- Bullet lists are no longer deleted when accepting tracked changes
+- Reduced spacing between paragraphs
+
+---
+
 ## [1.0.0] — 2026-10-06
 
 First stable release.
