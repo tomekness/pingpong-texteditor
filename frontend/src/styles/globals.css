@@ -1273,11 +1273,24 @@ body {
   .toolbar-secondary--inline { display: none; }
   .toolbar-secondary--mobile { display: block; }
 
-  /* Ping bubble: constrain to viewport on mobile */
-  .ping-bubble--active {
-    min-width: 180px;
-    max-width: calc(100vw - 32px);
+  /* Sit below the selected line at the left edge: placed next to the selection
+     (inline left/top from PingBubble) the bubble would run off the screen.
+     Hint and active state share the spot so a tap does not move it away. */
+  .ping-bubble {
+    left: 0 !important;
+    margin-top: 40px;
+    max-width: 100%;
   }
+  .ping-bubble--active {
+    min-width: 0;
+    width: 100%;
+  }
+  /* 16px keeps iOS Safari from zooming in when the input gets focus */
+  .ping-bubble-input { min-width: 0; font-size: 16px; }
+  .ping-input-wrap { min-width: 0; }
+  /* No new ping is possible while changes are open; the hint would only
+     cover the chat box that sits right below the text. */
+  .editor-area:has(.hunk-actions) .ping-bubble { display: none; }
 
   /* Overlays: reduce padding */
   .overlay-backdrop { padding: 12px; }
