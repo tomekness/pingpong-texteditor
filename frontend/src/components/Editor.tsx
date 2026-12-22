@@ -85,14 +85,26 @@ export default function Editor({ docId }: { docId: string }) {
   const [selectionStats, setSelectionStats] = useState<{ words: number; chars: number } | null>(null)
 
   const ydoc = useMemo(() => new Y.Doc(), [])
-  const provider = useMemo(() => new HocuspocusProvider({
-    url: HOCUSPOCUS_URL,
-    name: docId,
-    document: ydoc,
-    token: 'anonymous',
-    onConnect: () => { setConnected(true); setSaveStatus('saved') },
-    onDisconnect: () => { setConnected(false); setSaveStatus('offline') },
-  }), [docId, ydoc])
+  const provider = useMemo(() => {
+    const p: HocuspocusProvider = new HocuspocusProvider({
+      url: HOCUSPOCUS_URL,
+      name: docId,
+      document: ydoc,
+      token: 'anonymous',
+      onConnect: () => { setConnected(true); setSaveStatus('saved') },
+      onDisconnect: () => { setConnected(false); setSaveStatus('offline') },
+      // Leave a deleted document for good, otherwise the provider reconnects and
+      // syncs our copy back. Set here and not in an effect because React may run
+      // this memo twice, and the discarded provider stays connected too.
+      // Microtask: let the other stateless listeners run first.
+      onStateless: ({ payload }) => {
+        try {
+          if (JSON.parse(payload).type === 'document-deleted') queueMicrotask(() => p.destroy())
+        } catch {}
+      },
+    })
+    return p
+  }, [docId, ydoc])
 
   useEffect(() => {
     if (sessionStorage.getItem(`welcomed-${docId}`)) return

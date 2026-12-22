@@ -17,11 +17,17 @@ await mkdir(DATA_DIR, { recursive: true })
 // Doc names are the secret part of the document URL — never log them in full.
 const short = (name) => `${String(name).slice(0, 4)}…`
 
-// In-memory documents deleted by a user or by expiry. SecureSQLite skips them, so
-// the save that runs when their connections close does not bring them back. This
-// tracks the instance, not the name: if someone opens the same URL again, that is
-// a new instance and gets saved normally.
-const deletedDocs = new WeakSet()
+// Documents deleted by a user or by expiry, by name → time until which saving is
+// blocked. The save that runs when connections close, and kicked clients that
+// reconnect at once and sync their copy back, must not bring the content back.
+// Has to be longer than Hocuspocus' maxDebounce (10 s). Only a restore lifts it early.
+const BLOCK_MS = 15_000
+const blockedUntil = new Map()
+const blockSaving = (name) => {
+  blockedUntil.set(name, Date.now() + BLOCK_MS)
+  setTimeout(() => { if (!isBlocked(name)) blockedUntil.delete(name) }, BLOCK_MS + 100)
+}
+const isBlocked = (name) => blockedUntil.get(name) > Date.now()
 
 // Deleted content must not be recoverable from the database file. SQLite only
 // marks deleted rows' pages as free; secure_delete makes it overwrite them with
@@ -38,7 +44,7 @@ class SecureSQLite extends SQLite {
   // Skip quietly instead of throwing: Hocuspocus rethrows errors from this hook
   // without catching them, which would take down the server for everyone.
   async onStoreDocument(data) {
-    if (deletedDocs.has(data.document)) return
+    if (isBlocked(data.documentName)) return
     await super.onStoreDocument(data)
   }
 }
@@ -205,9 +211,9 @@ async function cleanupExpiredDocs() {
       `SELECT name FROM document_meta WHERE updated_at < datetime('now', '-1 hour')`
     )
     for (const { name } of expired) {
+      blockSaving(name)
       const doc = server.documents?.get(name)
       if (doc) {
-        deletedDocs.add(doc)
         try { doc.broadcastStateless(JSON.stringify({ type: 'document-deleted' })) } catch {}
       }
       await dbRun(db, 'DELETE FROM documents WHERE name = ?', [name])
@@ -240,9 +246,9 @@ createServer(async (req, res) => {
     try {
       // Mark deleted FIRST so SecureSQLite blocks re-persistence when connections close,
       // then notify all connected clients so they redirect before being kicked
+      blockSaving(name)
       const doc = server.documents?.get(name)
       if (doc) {
-        deletedDocs.add(doc)
         try { doc.broadcastStateless(JSON.stringify({ type: 'document-deleted' })) } catch {}
       }
 
@@ -253,8 +259,7 @@ createServer(async (req, res) => {
       res.writeHead(200)
       res.end(JSON.stringify({ ok: true }))
     } catch (err) {
-      const doc = server.documents?.get(name)
-      if (doc) deletedDocs.delete(doc)
+      blockedUntil.delete(name)
       res.writeHead(500)
       res.end(JSON.stringify({ error: err.message }))
     } finally {
@@ -290,6 +295,7 @@ createServer(async (req, res) => {
           `INSERT INTO documents (name, data) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET data = ?`,
           [name, data, data]
         )
+        blockedUntil.delete(name)
         await touchMeta(name)
         res.writeHead(200)
         res.end(JSON.stringify({ ok: true }))
